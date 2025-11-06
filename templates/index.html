@@ -146,6 +146,9 @@
 
     <div class="chat-container">
       <input type="text" id="user-input" placeholder="Ask anything...">
+      <div class="icon" id="mic-button" onclick="toggleMic()" title="Speak (microphone)">
+        <img id="mic-icon" src="https://img.icons8.com/ios-glyphs/30/000000/microphone.png" alt="Mic">
+      </div>
       <div class="icon" onclick="sendMessage()" title="Send">
         <img src="https://img.icons8.com/ios-glyphs/30/000000/filled-sent.png" alt="Send">
       </div>
@@ -164,6 +167,8 @@
     let synth = window.speechSynthesis;
     let isSpeaking = false;
     let voices = [];
+    let recognition = null;
+    let isListening = false;
 
     function startIntro() {
       const audio = document.getElementById("intro-audio");
@@ -179,6 +184,69 @@
         console.error("Audio playback failed:", error);
         alert("Unable to play intro audio.");
       });
+    }
+
+    function initRecognition() {
+      if (recognition) return;
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Speech recognition not supported in this browser.");
+        return;
+      }
+      recognition = new SpeechRecognition();
+      recognition.lang = "hi-IN"; // default - good for Hindi; change if needed
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript || "";
+        const input = document.getElementById("user-input");
+        input.value = transcript.trim();
+      };
+
+      recognition.onerror = (e) => {
+        console.error("Recognition error:", e);
+        isListening = false;
+        updateMicIcon();
+      };
+
+      recognition.onend = () => {
+        // stopped listening
+        const input = document.getElementById("user-input");
+        isListening = false;
+        updateMicIcon();
+        // auto-send if we have captured something
+        if (input.value && input.value.trim()) sendMessage();
+      };
+    }
+
+    function toggleMic() {
+      initRecognition();
+      if (!recognition) return;
+      if (isListening) {
+        recognition.stop();
+        isListening = false;
+      } else {
+        // try to pick language based on existing input characters (basic heuristic)
+        const inputText = document.getElementById("user-input").value;
+        recognition.lang = /[ऀ-ॿ]/.test(inputText) ? "hi-IN" : "en-US";
+        try {
+          recognition.start();
+          isListening = true;
+        } catch (err) {
+          console.error("Could not start recognition:", err);
+          isListening = false;
+        }
+      }
+      updateMicIcon();
+    }
+
+    function updateMicIcon() {
+      const icon = document.getElementById("mic-icon");
+      if (!icon) return;
+      icon.src = isListening
+        ? "https://img.icons8.com/ios-glyphs/30/fa314a/microphone--v1.png"
+        : "https://img.icons8.com/ios-glyphs/30/000000/microphone.png";
     }
 
     function loadVoices() {
